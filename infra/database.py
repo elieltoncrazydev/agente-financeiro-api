@@ -1,66 +1,138 @@
 import sqlite3
-from datetime import datetime
 from pathlib import Path
+from datetime import date
 
-# Caminho absoluto do banco
 BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = BASE_DIR / "financeiro.db"
+DB_PATH = (BASE_DIR / "financeiro.db").resolve()
+
+print("📂 BANCO UTILIZADO:", DB_PATH)
 
 
-def conectar():
-    return sqlite3.connect(DB_PATH)
+def get_connection():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
-def criar_tabela():
-    conexao = conectar()
-    cursor = conexao.cursor()
+def criar_tabelas():
+    conn = get_connection()
+    cursor = conn.cursor()
 
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS transacoes (
+        CREATE TABLE IF NOT EXISTS transactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            tipo TEXT NOT NULL,
-            valor REAL NOT NULL,
-            categoria TEXT NOT NULL,
-            data TEXT NOT NULL
+            user_id TEXT,
+            tipo TEXT,
+            valor REAL,
+            categoria TEXT,
+            conta TEXT,
+            data TEXT,
+            origem TEXT,
+            criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
 
-    conexao.commit()
-    conexao.close()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS budgets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT UNIQUE,
+            valor REAL
+        )
+    """)
+
+    conn.commit()
+    conn.close()
 
 
-def inserir_transacao(tipo: str, valor: float, categoria: str):
-    criar_tabela()
+# =========================
+# CONSULTAS
+# =========================
 
-    conexao = conectar()
-    cursor = conexao.cursor()
-
-    data = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+def obter_gastos_do_dia(user_id, dia: date):
+    conn = get_connection()
+    cursor = conn.cursor()
 
     cursor.execute("""
-        INSERT INTO transacoes (tipo, valor, categoria, data)
-        VALUES (?, ?, ?, ?)
-    """, (tipo, valor, categoria, data))
+        SELECT * FROM transactions
+        WHERE user_id = ?
+        AND tipo IN ('despesa', 'pagamento_fatura')
+        AND date(data) = date(?)
+    """, (user_id, dia))
 
-    conexao.commit()
-    conexao.close()
+    dados = cursor.fetchall()
+    conn.close()
+    return dados
 
 
-def calcular_saldo() -> float:
-    criar_tabela()
+def obter_receitas_do_dia(user_id, dia: date):
+    conn = get_connection()
+    cursor = conn.cursor()
 
-    conexao = conectar()
-    cursor = conexao.cursor()
+    cursor.execute("""
+        SELECT * FROM transactions
+        WHERE user_id = ?
+        AND tipo = 'receita'
+        AND date(data) = date(?)
+    """, (user_id, dia))
 
-    cursor.execute("SELECT tipo, valor FROM transacoes")
-    registros = cursor.fetchall()
+    dados = cursor.fetchall()
+    conn.close()
+    return dados
 
-    saldo = 0.0
-    for tipo, valor in registros:
-        if tipo == "receita":
-            saldo += valor
-        else:
-            saldo -= valor
 
-    conexao.close()
+def obter_saldo(user_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT 
+            SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END) -
+            SUM(CASE WHEN tipo IN ('despesa','pagamento_fatura') THEN valor ELSE 0 END)
+        FROM transactions
+        WHERE user_id = ?
+    """, (user_id,))
+
+    saldo = cursor.fetchone()[0] or 0
+    conn.close()
     return saldo
+
+
+def listar_usuarios():
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT DISTINCT user_id FROM transactions")
+    usuarios = [row[0] for row in cursor.fetchall()]
+
+    conn.close()
+    return usuarios
+
+
+# =========================
+# ORÇAMENTO
+# =========================
+
+def salvar_orcamento(user_id, valor):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        INSERT INTO budgets (user_id, valor)
+        VALUES (?, ?)
+        ON CONFLICT(user_id)
+        DO UPDATE SET valor = excluded.valor
+    """, (user_id, valor))
+
+    conn.commit()
+    conn.close()
+
+
+def obter_orcamento(user_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT valor FROM budgets WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+
+    conn.close()
+    return row["valor"] if row else None

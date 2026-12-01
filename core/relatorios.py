@@ -1,108 +1,54 @@
-def relatorio_por_categoria(movimentos):
-    """
-    Gera um resumo financeiro agrupado por categoria
-    """
+from datetime import date
+from infra.database import get_connection
 
-    resumo = {}
+
+def gerar_resumo_diario(user_id):
+
+    hoje = str(date.today())
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT tipo, valor, conta
+        FROM transactions
+        WHERE user_id = ?
+        AND data = ?
+    """, (user_id, hoje))
+
+    movimentos = cursor.fetchall()
+    conn.close()
+
+    if not movimentos:
+        return None
+
+    total_gastos = 0
+    total_receitas = 0
+    por_conta = {}
 
     for m in movimentos:
-        categoria = m["categoria"]
         tipo = m["tipo"]
         valor = m["valor"]
+        conta = m["conta"] or "principal"
 
-        if categoria not in resumo:
-            resumo[categoria] = {
-                "entrada": 0.0,
-                "saida": 0.0
-            }
+        if tipo in ["despesa", "pagamento_fatura"]:
+            total_gastos += valor
+        elif tipo == "receita":
+            total_receitas += valor
 
-        resumo[categoria][tipo] += valor
+        por_conta[conta] = por_conta.get(conta, 0) + valor
 
-    return resumo
+    saldo = total_receitas - total_gastos
 
-def resumo_entradas_por_origem(movimentos):
-    resumo = {}
+    mensagem = (
+        "📊 *Resumo de Hoje*\n\n"
+        f"💸 Gastos: R$ {total_gastos:.2f}\n"
+        f"💰 Receitas: R$ {total_receitas:.2f}\n"
+        f"📉 Saldo atual: R$ {saldo:.2f}\n\n"
+        "Por conta:\n"
+    )
 
-    for m in movimentos:
-        if m["tipo"] != "entrada":
-            continue
+    for conta, valor in por_conta.items():
+        mensagem += f"• {conta}: R$ {valor:.2f}\n"
 
-        origem = m["origem"]
-        resumo[origem] = resumo.get(origem, 0) + m["valor"]
-
-    return resumo
-
-
-def resumo_saidas_por_tipo_gasto(movimentos):
-    resumo = {
-        "fixo": 0.0,
-        "variavel": 0.0,
-        "cartao": 0.0
-    }
-
-    for m in movimentos:
-        if m["tipo"] != "saida":
-            continue
-
-        tipo_gasto = m["tipo_gasto"]
-        resumo[tipo_gasto] += m["valor"]
-
-    return resumo
-
-
-def gasto_real_mensal(movimentos):
-    total = 0.0
-
-    for m in movimentos:
-        if m["tipo"] == "saida" and m["tipo_gasto"] != "cartao":
-            total += m["valor"]
-
-    return total
-
-
-def comprometimento_cartao(movimentos):
-    total = 0.0
-
-    for m in movimentos:
-        if m["tipo"] == "saida" and m["tipo_gasto"] == "cartao":
-            total += m["valor"]
-
-    return total
-
-def relatorio_mensal(movimentos, mes, ano):
-    relatorio = {
-        "mes": mes,
-        "ano": ano,
-        "entradas": 0.0,
-        "saidas": 0.0,
-        "saldo_mes": 0.0,
-        "entradas_por_origem": {},
-        "saidas_por_tipo": {
-            "fixo": 0.0,
-            "variavel": 0.0,
-            "cartao": 0.0
-        }
-    }
-
-    for m in movimentos:
-        if m["mes"] != mes or m["ano"] != ano:
-            continue
-
-        if m["tipo"] == "entrada":
-            valor = m["valor"]
-            relatorio["entradas"] += valor
-
-            origem = m["origem"]
-            relatorio["entradas_por_origem"][origem] = (
-                relatorio["entradas_por_origem"].get(origem, 0) + valor
-            )
-
-        else:  # saída
-            valor = m["valor"]
-            relatorio["saidas"] += valor
-
-            tipo_gasto = m["tipo_gasto"]
-            relatorio["saidas_por_tipo"][tipo_gasto] += valor
-
-    relatorio["saldo_mes"] = relatorio["entradas"] - relatorio["saidas"]
-    return relatorio
+    return mensagem

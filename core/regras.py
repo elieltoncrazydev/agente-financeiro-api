@@ -1,41 +1,34 @@
-from infra.database import inserir_transacao, calcular_saldo
-def inserir_transacao(tipo, valor, categoria):
-    pass
+def aplicar_regras(texto: str) -> dict | None:
+    """
+    Analisa o texto normalizado e retorna um payload financeiro
+    SEM gravar nada no banco.
+    """
 
-def calcular_saldo():
-    return 0.0
+    palavras = texto.split()
 
-from core.validacoes import validar_valor
-from core.normalizacao import normalizar_categoria
-from infra.database import inserir_transacao, calcular_saldo
+    # exemplo simples de despesa
+    if "gastei" in palavras or "paguei" in palavras:
+        valor = next((int(p) for p in palavras if p.isdigit()), None)
 
-def registrar_gasto(mensagem: str):
-    partes = mensagem.split()
+        if not valor:
+            return None
 
-    if len(partes) < 3:
-        return False, (
-            "❌ Uso incorreto.\n"
-            "Formato correto:\n"
-            "gastei VALOR DESCRIÇÃO\n\n"
-            "Exemplo:\n"
-            "gastei 50 mercado"
-        )
+        categoria = "Outros"
 
-    valor = validar_valor(partes[1])
-    if valor is None:
-        return False, "❌ Valor inválido."
+        if "mercado" in palavras:
+            categoria = "Alimentacao"
+        elif "internet" in palavras:
+            categoria = "Internet"
+        elif "transporte" in palavras:
+            categoria = "Transporte"
 
-    categoria = normalizar_categoria(" ".join(partes[2:]))
+        return {
+            "tipo": "despesa",
+            "valor": valor,
+            "categoria": categoria,
+            "subcategoria": None,
+            "conta": "Padrão",
+            "data": "2026-02-28"  # depois tornamos automático
+        }
 
-    inserir_transacao("despesa", valor, categoria)
-
-    return True, (
-        "💸 *Gasto registrado com sucesso!*\n\n"
-        f"Valor: R$ {valor:.2f}\n"
-        f"Categoria: {categoria}"
-    )
-
-
-def obter_saldo():
-    saldo = calcular_saldo()
-    return f"💰 Saldo atual: R$ {saldo:.2f}"
+    return None
