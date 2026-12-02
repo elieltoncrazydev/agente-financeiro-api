@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -8,8 +9,6 @@ from pathlib import Path
 from typing import Iterator
 
 from config import get_settings
-
-SCHEMA_VERSION = 1
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -76,6 +75,9 @@ CREATE INDEX IF NOT EXISTS idx_audit_user_data
     ON audit_logs(user_id, criado_em);
 """
 
+SCHEMA_VERSION = 1
+MIGRATIONS: dict[int, str] = {1: SCHEMA_SQL}
+
 
 def iso_now() -> str:
     return datetime.now().replace(microsecond=0).isoformat(sep=" ")
@@ -103,6 +105,7 @@ class Database:
 
     def initialize(self, reset: bool = False) -> None:
         if reset:
+            # Exclusivo para bancos descartáveis de testes; nunca usar em produção.
             for suffix in ("", "-wal", "-shm"):
                 candidate = Path(f"{self.path}{suffix}")
                 if candidate.exists():
@@ -113,20 +116,35 @@ class Database:
             has_transactions = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transactions'"
             ).fetchone()
-            if (current is not None and current != SCHEMA_VERSION) or (
-                current is None and has_transactions
-            ):
-                self._drop_tables(connection)
-            connection.executescript(SCHEMA_SQL)
-            connection.execute(
-                """
-                INSERT INTO schema_meta(id, version, updated_at)
-                VALUES(1, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET version=excluded.version,
-                    updated_at=excluded.updated_at
-                """,
-                (SCHEMA_VERSION, iso_now()),
-            )
+            if current is None and has_transactions:
+                current = 1
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS schema_meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, updated_at TEXT NOT NULL)"
+                )
+                connection.execute(
+                    "INSERT OR IGNORE INTO schema_meta(id, version, updated_at) VALUES(1, ?, ?)",
+                    (1, iso_now()),
+                )
+            current = current or 0
+            if current > SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"versão do banco ({current}) maior do que a suportada ({SCHEMA_VERSION})"
+                )
+            pending_versions = [version for version in MIGRATIONS if version > current]
+            if pending_versions and self.path.exists() and has_transactions:
+                timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+                shutil.copy2(self.path, self.path.with_name(f"{self.path.name}.bak-{timestamp}"))
+            for version in sorted(pending_versions):
+                connection.executescript(MIGRATIONS[version])
+                connection.execute(
+                    """
+                    INSERT INTO schema_meta(id, version, updated_at)
+                    VALUES(1, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET version=excluded.version,
+                        updated_at=excluded.updated_at
+                    """,
+                    (version, iso_now()),
+                )
 
     @staticmethod
     def _schema_version(connection: sqlite3.Connection) -> int | None:
@@ -137,19 +155,6 @@ class Database:
             return None
         row = connection.execute("SELECT version FROM schema_meta WHERE id=1").fetchone()
         return int(row[0]) if row else None
-
-    @staticmethod
-    def _drop_tables(connection: sqlite3.Connection) -> None:
-        for table in (
-            "audit_logs",
-            "processed_messages",
-            "pending_transactions",
-            "budgets",
-            "transactions",
-            "users",
-            "schema_meta",
-        ):
-            connection.execute(f"DROP TABLE IF EXISTS {table}")
 
     def ensure_user(self, user_id: str) -> None:
         with self.connection() as connection:
