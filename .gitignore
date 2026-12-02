@@ -5,18 +5,22 @@ __pycache__/
 *.pyd
 
 # Virtual environment
+.venv/
 venv/
-.env/
+.env
 
 # Banco local
 *.db
 *.db-shm
 *.db-wal
+*.backup-*
 
 # VS Code
 .vscode/
 financeiro.db
 banco.db
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 teste.png
 teste.wav
