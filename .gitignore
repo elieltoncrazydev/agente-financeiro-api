@@ -10,9 +10,13 @@ venv/
 
 # Banco local
 *.db
+*.db-shm
+*.db-wal
 
 # VS Code
 .vscode/
 financeiro.db
+banco.db
+.pytest_cache/
 teste.png
 teste.wav
