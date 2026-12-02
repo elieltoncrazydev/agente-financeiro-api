@@ -29,7 +29,7 @@ from servicos import (
     saldo,
     registrar_transacao,
 )
-from validacoes import BudgetIn, MessageIn, TransactionIn
+from validacoes import BudgetIn, MessageIn, TransactionIn, TransactionPatch, transaction_data
 import tempo
 
 settings = get_settings()
@@ -127,6 +127,37 @@ def health() -> dict[str, str]:
 @app.post("/transactions", status_code=201)
 def create_transaction(item: TransactionIn, user_id: str = Depends(current_user)):
     return _json_value(registrar_transacao(user_id, item, repositories))
+
+
+@app.patch("/transactions/{transaction_id}")
+def update_transaction(
+    transaction_id: int,
+    item: TransactionPatch,
+    user_id: str = Depends(current_user),
+):
+    before = repositories.transactions.get(user_id, transaction_id)
+    if before is None:
+        raise HTTPException(status_code=404, detail="transação não encontrada")
+    editable = {"tipo", "valor", "categoria", "conta", "data", "descricao"}
+    merged = {
+        key: before[key]
+        for key in editable
+    }
+    merged.update(item.model_dump(exclude_unset=True))
+    validated = TransactionIn.model_validate(merged)
+    after = repositories.transactions.update(user_id, transaction_id, transaction_data(validated))
+    if after is None:
+        raise HTTPException(status_code=404, detail="transação não encontrada")
+    repositories.audit.register(user_id, "editar", before, after)
+    return _json_value(after)
+
+
+@app.delete("/transactions/{transaction_id}", status_code=204)
+def delete_transaction(transaction_id: int, user_id: str = Depends(current_user)):
+    before = repositories.transactions.delete(user_id, transaction_id)
+    if before is None:
+        raise HTTPException(status_code=404, detail="transação não encontrada")
+    repositories.audit.register(user_id, "apagar", before)
 
 
 @app.get("/transactions")

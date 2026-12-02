@@ -17,7 +17,9 @@ def registrar_transacao(
 ) -> dict[str, Any]:
     if not user_id:
         raise ValueError("user_id obrigatório")
-    return repositories.transactions.create(user_id, transaction_data(transacao))
+    saved = repositories.transactions.create(user_id, transaction_data(transacao))
+    repositories.audit.register(user_id, "criar", depois=saved)
+    return saved
 
 
 def listar_transacoes(

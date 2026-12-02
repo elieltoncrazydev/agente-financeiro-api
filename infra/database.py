@@ -76,8 +76,13 @@ CREATE INDEX IF NOT EXISTS idx_audit_user_data
     ON audit_logs(user_id, criado_em);
 """
 
-SCHEMA_VERSION = 1
-MIGRATIONS: dict[int, str] = {1: SCHEMA_SQL}
+MIGRATION_2_SQL = """
+ALTER TABLE transactions ADD COLUMN excluido_em TEXT;
+ALTER TABLE transactions ADD COLUMN atualizado_em TEXT;
+"""
+
+SCHEMA_VERSION = 2
+MIGRATIONS: dict[int, str] = {1: SCHEMA_SQL, 2: MIGRATION_2_SQL}
 
 
 def iso_now() -> str:
@@ -126,6 +131,7 @@ class Database:
                     "INSERT OR IGNORE INTO schema_meta(id, version, updated_at) VALUES(1, ?, ?)",
                     (1, iso_now()),
                 )
+                connection.commit()
             current = current or 0
             if current > SCHEMA_VERSION:
                 raise RuntimeError(
@@ -136,16 +142,24 @@ class Database:
                 timestamp = tempo.agora().strftime("%Y%m%d%H%M%S")
                 shutil.copy2(self.path, self.path.with_name(f"{self.path.name}.bak-{timestamp}"))
             for version in sorted(pending_versions):
-                connection.executescript(MIGRATIONS[version])
-                connection.execute(
-                    """
-                    INSERT INTO schema_meta(id, version, updated_at)
-                    VALUES(1, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET version=excluded.version,
-                        updated_at=excluded.updated_at
-                    """,
-                    (version, iso_now()),
-                )
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    for statement in MIGRATIONS[version].split(";"):
+                        if statement.strip():
+                            connection.execute(statement)
+                    connection.execute(
+                        """
+                        INSERT INTO schema_meta(id, version, updated_at)
+                        VALUES(1, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET version=excluded.version,
+                            updated_at=excluded.updated_at
+                        """,
+                        (version, iso_now()),
+                    )
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
 
     @staticmethod
     def _schema_version(connection: sqlite3.Connection) -> int | None:

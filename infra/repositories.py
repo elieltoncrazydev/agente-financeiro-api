@@ -41,6 +41,12 @@ class TransactionRepository(Protocol):
 
     def list_users(self) -> list[str]: ...
 
+    def get(self, user_id: str, transaction_id: int) -> dict[str, Any] | None: ...
+
+    def update(self, user_id: str, transaction_id: int, data: dict[str, Any]) -> dict[str, Any] | None: ...
+
+    def delete(self, user_id: str, transaction_id: int) -> dict[str, Any] | None: ...
+
 
 class SQLiteTransactionRepository:
     def __init__(self, database: Database) -> None:
@@ -80,7 +86,7 @@ class SQLiteTransactionRepository:
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
-        clauses = ["user_id = ?"]
+        clauses = ["user_id = ?", "excluido_em IS NULL"]
         params: list[Any] = [user_id]
         if data_inicio:
             clauses.append("data >= ?")
@@ -117,7 +123,7 @@ class SQLiteTransactionRepository:
                         THEN valor_centavos ELSE 0 END), 0) AS despesas,
                     COUNT(*) AS quantidade
                 FROM transactions
-                WHERE user_id = ? AND data >= ? AND data < ?
+                WHERE user_id = ? AND excluido_em IS NULL AND data >= ? AND data < ?
                 """,
                 (user_id, data_inicio, data_fim),
             ).fetchone()
@@ -127,7 +133,7 @@ class SQLiteTransactionRepository:
                     COALESCE(SUM(CASE WHEN tipo IN ('despesa','pagamento_fatura')
                         THEN valor_centavos ELSE 0 END), 0) AS despesas
                 FROM transactions
-                WHERE user_id = ? AND data >= ? AND data < ?
+                WHERE user_id = ? AND excluido_em IS NULL AND data >= ? AND data < ?
                 GROUP BY categoria
                 ORDER BY despesas DESC
                 """,
@@ -151,7 +157,7 @@ class SQLiteTransactionRepository:
                 """
                 SELECT COALESCE(SUM(CASE WHEN tipo='receita'
                     THEN valor_centavos ELSE -valor_centavos END), 0) AS saldo
-                FROM transactions WHERE user_id = ?
+                FROM transactions WHERE user_id = ? AND excluido_em IS NULL
                 """,
                 (user_id,),
             ).fetchone()
@@ -163,6 +169,39 @@ class SQLiteTransactionRepository:
                 "SELECT DISTINCT user_id FROM transactions ORDER BY user_id"
             ).fetchall()
         return [str(row["user_id"]) for row in rows]
+
+    def get(self, user_id: str, transaction_id: int) -> dict[str, Any] | None:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM transactions WHERE id=? AND user_id=? AND excluido_em IS NULL",
+                (transaction_id, user_id),
+            ).fetchone()
+        return self._to_dict(row) if row else None
+
+    def update(self, user_id: str, transaction_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
+        before = self.get(user_id, transaction_id)
+        if before is None:
+            return None
+        with self.database.connection() as connection:
+            connection.execute(
+                """UPDATE transactions SET tipo=?, valor_centavos=?, categoria=?, conta=?,
+                   data=?, descricao=?, atualizado_em=?
+                   WHERE id=? AND user_id=? AND excluido_em IS NULL""",
+                (data["tipo"], to_cents(data["valor"]), data["categoria"], data["conta"],
+                 data["data"], data.get("descricao"), iso_now(), transaction_id, user_id),
+            )
+        return self.get(user_id, transaction_id)
+
+    def delete(self, user_id: str, transaction_id: int) -> dict[str, Any] | None:
+        before = self.get(user_id, transaction_id)
+        if before is None:
+            return None
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE transactions SET excluido_em=?, atualizado_em=? WHERE id=? AND user_id=? AND excluido_em IS NULL",
+                (iso_now(), iso_now(), transaction_id, user_id),
+            )
+        return before
 
     @staticmethod
     def _to_dict(row: Any) -> dict[str, Any]:

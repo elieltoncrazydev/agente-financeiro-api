@@ -35,6 +35,16 @@ class TransactionIn(BaseModel):
         return value.replace(microsecond=0) if value else value
 
 
+class TransactionPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tipo: str | None = Field(default=None, pattern="^(receita|despesa|pagamento_fatura)$")
+    valor: Decimal | None = Field(default=None, gt=0, le=Decimal("100000000"))
+    categoria: str | None = Field(default=None, min_length=1, max_length=80)
+    conta: str | None = Field(default=None, min_length=1, max_length=80)
+    data: datetime | None = None
+    descricao: str | None = Field(default=None, max_length=250)
+
+
 class MessageIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=2000)
