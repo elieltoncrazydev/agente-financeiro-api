@@ -104,14 +104,19 @@ def processar_mensagem(
 def processar_webhook(
     user_id: str,
     mensagem: str,
-    message_id: str | None,
+    message_id: str,
     repositories: Repositories,
 ) -> dict[str, Any]:
-    key = message_id or mensagem
-    message_hash = hash_message(user_id, key)
+    if not message_id:
+        raise ValueError("message_id obrigatório")
+    message_hash = hash_message(user_id, message_id)
     if not repositories.processed_messages.register(user_id, message_hash):
         return {"tipo": "duplicado", "reply": "Mensagem já processada."}
-    return processar_mensagem(user_id, mensagem, repositories)
+    try:
+        return processar_mensagem(user_id, mensagem, repositories)
+    except Exception:
+        repositories.processed_messages.unregister(user_id, message_hash)
+        raise
 
 
 def formatar_data_exibicao(value: str) -> str:

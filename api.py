@@ -183,6 +183,9 @@ async def webhook(
     user_id = payload.get("user_id")
     if not isinstance(user_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:@+\-]{1,120}", user_id):
         raise HTTPException(status_code=422, detail="user_id inválido")
+    message_id = payload.get("message_id")
+    if not isinstance(message_id, str) or not message_id.strip():
+        raise HTTPException(status_code=422, detail="message_id obrigatório")
     token = credentials.credentials if credentials else x_api_key
     _user_id(token, settings.default_user_id, settings)
     message = payload.get("message") or payload.get("text")
@@ -190,7 +193,7 @@ async def webhook(
         raise HTTPException(status_code=422, detail="message obrigatório")
     if len(message) > settings.max_message_length:
         raise HTTPException(status_code=422, detail="message excede o limite")
-    result = processar_webhook(user_id, message, payload.get("message_id"), repositories)
+    result = processar_webhook(user_id, message, message_id, repositories)
     return _json_value(result)
 
 

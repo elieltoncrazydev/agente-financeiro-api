@@ -120,7 +120,9 @@ Pré-requisito: o HMAC usa `WEBHOOK_SECRET`, `WHATSAPP_WEBHOOK_SECRET` ou
 `TELEGRAM_WEBHOOK_SECRET`, conforme o provedor. A validação também exige o
 token de API, evitando processamento anônimo. O `user_id` e o `message_id`
 precisam estar **dentro** do corpo assinado; o header `X-User-ID` é ignorado no
-webhook.
+webhook. `message_id` é obrigatório: a chave de idempotência é
+`(user_id, message_id)`, nunca o texto da mensagem. O controle é adequado para
+um único processo; múltiplas instâncias exigiriam coordenação no banco.
 
 ## Interpretador híbrido
 

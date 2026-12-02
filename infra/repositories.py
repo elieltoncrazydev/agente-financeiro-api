@@ -268,6 +268,8 @@ class ProcessedMessageRepository(Protocol):
 
     def register(self, user_id: str, message_hash: str) -> bool: ...
 
+    def unregister(self, user_id: str, message_hash: str) -> None: ...
+
 
 class SQLiteProcessedMessageRepository:
     def __init__(self, database: Database) -> None:
@@ -296,6 +298,13 @@ class SQLiteProcessedMessageRepository:
                 (user_id, message_hash, iso_now()),
             )
         return cursor.rowcount == 1
+
+    def unregister(self, user_id: str, message_hash: str) -> None:
+        with self.database.connection() as connection:
+            connection.execute(
+                "DELETE FROM processed_messages WHERE user_id=? AND message_hash=?",
+                (user_id, message_hash),
+            )
 
 
 class AuditRepository(Protocol):
