@@ -86,6 +86,9 @@ python -m uvicorn api:app --reload --port 8000
 
 Documentação interativa: `http://localhost:8000/docs`.
 
+O `__main__` usa `HOST=127.0.0.1` por padrão. Para expor a API, defina `HOST`
+explicitamente e coloque-a atrás de HTTPS/proxy.
+
 ## Endpoints
 
 Todos os endpoints financeiros exigem `Authorization: Bearer <token>` ou
@@ -123,6 +126,9 @@ precisam estar **dentro** do corpo assinado; o header `X-User-ID` é ignorado no
 webhook. `message_id` é obrigatório: a chave de idempotência é
 `(user_id, message_id)`, nunca o texto da mensagem. O controle é adequado para
 um único processo; múltiplas instâncias exigiriam coordenação no banco.
+O corpo máximo é `MAX_BODY_BYTES` (64 KB por padrão). O rate limit em memória é
+`RATE_LIMIT_PER_MINUTE` (30 por usuário por minuto) e também vale para um único
+processo.
 
 ## Interpretador híbrido
 

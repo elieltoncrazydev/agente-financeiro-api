@@ -72,6 +72,8 @@ class Settings:
     max_message_length: int = 2000
     pending_ttl_minutes: int = 10
     timezone: str = "America/Sao_Paulo"
+    max_body_bytes: int = 64 * 1024
+    rate_limit_per_minute: int = 30
     allow_user_header_with_shared_key: bool = False
 
     @classmethod
@@ -100,6 +102,8 @@ class Settings:
             max_message_length=int(os.getenv("MAX_MESSAGE_LENGTH", "2000")),
             pending_ttl_minutes=int(os.getenv("PENDING_TTL_MINUTES", "10")),
             timezone=os.getenv("TIMEZONE", "America/Sao_Paulo").strip(),
+            max_body_bytes=int(os.getenv("MAX_BODY_BYTES", str(64 * 1024))),
+            rate_limit_per_minute=int(os.getenv("RATE_LIMIT_PER_MINUTE", "30")),
             allow_user_header_with_shared_key=_as_bool(
                 os.getenv("ALLOW_USER_HEADER_WITH_SHARED_KEY"), False
             ),

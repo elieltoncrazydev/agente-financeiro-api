@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
+import os
 import re
+import time
+from collections import defaultdict, deque
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -33,8 +38,22 @@ database = Database(settings.database_path)
 database.initialize()
 repositories = Repositories.create(database)
 bearer = HTTPBearer(auto_error=False)
+logger = logging.getLogger(__name__)
+_rate_limit_events: dict[str, deque[float]] = defaultdict(deque)
 
 app = FastAPI(title="Agente Financeiro API", version="1.0.0")
+
+
+@app.exception_handler(Exception)
+async def internal_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    user = request.headers.get("X-User-ID", "")
+    masked_user = f"***{user[-4:]}" if user else "***"
+    logger.error(
+        "erro interno no request; identificador=%s; tipo=%s",
+        masked_user,
+        type(exc).__name__,
+    )
+    return JSONResponse(status_code=500, content={"detail": "erro interno"})
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
@@ -169,7 +188,16 @@ async def webhook(
 ):
     if provider not in {"whatsapp", "telegram"}:
         raise HTTPException(status_code=404, detail="provider não suportado")
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > settings.max_body_bytes:
+                raise HTTPException(status_code=413, detail="corpo excede o limite")
+        except ValueError:
+            pass
     body = await request.body()
+    if len(body) > settings.max_body_bytes:
+        raise HTTPException(status_code=413, detail="corpo excede o limite")
     secret = settings.webhook_secret_for(provider)
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     supplied = (x_webhook_signature or "").removeprefix("sha256=")
@@ -189,6 +217,13 @@ async def webhook(
         raise HTTPException(status_code=422, detail="message_id obrigatório")
     token = credentials.credentials if credentials else x_api_key
     _user_id(token, settings.default_user_id, settings)
+    now = time.monotonic()
+    events = _rate_limit_events[user_id]
+    while events and now - events[0] >= 60:
+        events.popleft()
+    if len(events) >= settings.rate_limit_per_minute:
+        raise HTTPException(status_code=429, detail="limite de requisições excedido")
+    events.append(now)
     message = payload.get("message") or payload.get("text")
     if not isinstance(message, str) or not message.strip():
         raise HTTPException(status_code=422, detail="message obrigatório")
@@ -201,4 +236,4 @@ async def webhook(
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("api:app", host="0.0.0.0", port=8000)
+    uvicorn.run("api:app", host=os.getenv("HOST", "127.0.0.1"), port=8000)

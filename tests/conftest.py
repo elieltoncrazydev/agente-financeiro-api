@@ -29,6 +29,7 @@ def api_client(tmp_path, monkeypatch):
     monkeypatch.setenv("API_KEY", TEST_API_KEY)
     monkeypatch.setenv("WEBHOOK_SECRET", TEST_WEBHOOK_SECRET)
     import api
+    api._rate_limit_events.clear()
 
     api.settings = replace(
         api.settings,
