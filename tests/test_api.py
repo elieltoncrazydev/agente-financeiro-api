@@ -2,9 +2,11 @@ import hashlib
 import hmac
 import json
 
+from segredos_teste import TEST_API_KEY, TEST_WEBHOOK_SECRET
+
 
 def auth(user_id="alice"):
-    return {"Authorization": "Bearer test-token", "X-User-ID": user_id}
+    return {"Authorization": f"Bearer {TEST_API_KEY}", "X-User-ID": user_id}
 
 
 def test_api_health(api_client):
@@ -30,7 +32,7 @@ def test_api_auth_and_transaction(api_client):
 
 def test_api_key_header(api_client):
     response = api_client.get(
-        "/balance", headers={"X-API-Key": "test-token", "X-User-ID": "alice"}
+        "/balance", headers={"X-API-Key": TEST_API_KEY, "X-User-ID": "alice"}
     )
     assert response.status_code == 200
     assert "saldo" in response.json()
@@ -53,7 +55,7 @@ def test_webhook_com_assinatura_e_idempotencia(api_client):
     body = {"message": "gastei 12,50 mercado", "message_id": "abc-1"}
     raw = json.dumps(body, separators=(",", ":")).encode()
     signature = hmac.new(
-        b"dev-webhook-secret-change-me", raw, hashlib.sha256
+        TEST_WEBHOOK_SECRET.encode(), raw, hashlib.sha256
     ).hexdigest()
     headers = {**auth("alice"), "X-Webhook-Signature": signature}
     first = api_client.post("/webhooks/whatsapp", content=raw, headers=headers)

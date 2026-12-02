@@ -10,6 +10,31 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 
+MIN_SECRET_LENGTH = 32
+# Valores que já estiveram no repositório público: nunca podem ser usados.
+INSECURE_VALUES = {"dev-api-key-change-me", "dev-webhook-secret-change-me"}
+# Textos típicos de "exemplo" que alguém esquece de trocar.
+INSECURE_MARKERS = ("change-me", "changeme", "troque", "exemplo", "example")
+GERAR_SEGREDO = 'python -c "import secrets; print(secrets.token_urlsafe(32))"'
+
+
+class ConfigError(RuntimeError):
+    """Configuração insegura ou incompleta. A API não deve iniciar."""
+
+
+def _secret_problem(value: str) -> str | None:
+    """Devolve o motivo de um segredo ser fraco, ou None se estiver ok.
+    O motivo NUNCA inclui o valor, para não vazar segredo em logs."""
+    if not value:
+        return "está vazio"
+    if value in INSECURE_VALUES or any(m in value.lower() for m in INSECURE_MARKERS):
+        return "é um valor de exemplo"
+    if len(value) < MIN_SECRET_LENGTH:
+        return f"tem menos de {MIN_SECRET_LENGTH} caracteres"
+    if len(set(value)) < 8:
+        return "é repetitivo demais"
+    return None
+
 
 def _as_bool(value: str | None, default: bool = False) -> bool:
     if value is None:
@@ -33,10 +58,10 @@ def _parse_api_keys(raw: str) -> dict[str, str]:
 @dataclass(frozen=True, slots=True)
 class Settings:
     database_path: Path = BASE_DIR / "banco.db"
-    api_key: str = "dev-api-key-change-me"
+    api_key: str = ""
     api_keys: dict[str, str] = field(default_factory=dict)
     default_user_id: str = "local-user"
-    webhook_secret: str = "dev-webhook-secret-change-me"
+    webhook_secret: str = ""
     whatsapp_webhook_secret: str = ""
     telegram_webhook_secret: str = ""
     cors_origins: tuple[str, ...] = ("*",)
@@ -59,14 +84,12 @@ class Settings:
         )
         return cls(
             database_path=database_path,
-            api_key=os.getenv("API_KEY", "dev-api-key-change-me"),
+            api_key=os.getenv("API_KEY", "").strip(),
             api_keys=_parse_api_keys(os.getenv("API_KEYS", "")),
             default_user_id=os.getenv("DEFAULT_USER_ID", "local-user"),
-            webhook_secret=os.getenv(
-                "WEBHOOK_SECRET", "dev-webhook-secret-change-me"
-            ),
-            whatsapp_webhook_secret=os.getenv("WHATSAPP_WEBHOOK_SECRET", ""),
-            telegram_webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", ""),
+            webhook_secret=os.getenv("WEBHOOK_SECRET", "").strip(),
+            whatsapp_webhook_secret=os.getenv("WHATSAPP_WEBHOOK_SECRET", "").strip(),
+            telegram_webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip(),
             cors_origins=origins or ("*",),
             llm_provider=os.getenv("LLM_PROVIDER", "").strip().lower(),
             llm_api_key=os.getenv("LLM_API_KEY", "").strip(),
@@ -77,6 +100,43 @@ class Settings:
                 os.getenv("ALLOW_USER_HEADER_WITH_SHARED_KEY"), True
             ),
         )
+
+    def validate_secrets(self) -> None:
+        """Recusa iniciar com segredo vazio, fraco ou de exemplo.
+        Chamado pela API ao iniciar (o CLI não precisa disso)."""
+        problemas: list[str] = []
+
+        if self.api_key:
+            motivo = _secret_problem(self.api_key)
+            if motivo:
+                problemas.append(f"API_KEY {motivo}")
+        elif not self.api_keys:
+            problemas.append("API_KEY está vazio (ou defina API_KEYS por usuário)")
+
+        for token in self.api_keys:
+            motivo = _secret_problem(token)
+            if motivo:
+                problemas.append(f"um token em API_KEYS {motivo}")
+
+        motivo = _secret_problem(self.webhook_secret)
+        if motivo:
+            problemas.append(f"WEBHOOK_SECRET {motivo}")
+
+        for nome, valor in (
+            ("WHATSAPP_WEBHOOK_SECRET", self.whatsapp_webhook_secret),
+            ("TELEGRAM_WEBHOOK_SECRET", self.telegram_webhook_secret),
+        ):
+            if valor:
+                motivo = _secret_problem(valor)
+                if motivo:
+                    problemas.append(f"{nome} {motivo}")
+
+        if problemas:
+            raise ConfigError(
+                "Configuração insegura, a API não vai iniciar:\n  - "
+                + "\n  - ".join(problemas)
+                + f"\nGere um segredo forte com:\n  {GERAR_SEGREDO}"
+            )
 
     def webhook_secret_for(self, provider: str) -> str:
         if provider == "whatsapp":

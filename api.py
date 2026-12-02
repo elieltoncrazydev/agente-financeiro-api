@@ -26,6 +26,7 @@ from servicos import (
 from validacoes import BudgetIn, MessageIn, TransactionIn
 
 settings = get_settings()
+settings.validate_secrets()  # recusa iniciar com segredo fraco
 database = Database(settings.database_path)
 database.initialize()
 repositories = Repositories.create(database)
@@ -58,7 +59,10 @@ def _user_id(
             detail="Bearer token ou X-API-Key obrigatório",
         )
     mapped = current_settings.api_keys.get(token)
-    if not mapped and not hmac.compare_digest(token, current_settings.api_key):
+    shared_ok = bool(current_settings.api_key) and hmac.compare_digest(
+        token, current_settings.api_key
+    )
+    if not mapped and not shared_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
     user_id = mapped or header_user_id
     if not user_id and current_settings.allow_user_header_with_shared_key:

@@ -71,8 +71,10 @@ copy .env.example .env   # Windows
 # cp .env.example .env   # Linux/macOS
 ```
 
-Edite `.env` e troque `API_KEY`, `WEBHOOK_SECRET` e, em produção, configure
-`API_KEYS`. Nunca versione `.env`.
+Edite `.env` e preencha `API_KEY` e `WEBHOOK_SECRET` com segredos **gerados por você**
+(`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Em produção,
+configure também `API_KEYS`. A API **se recusa a iniciar** se algum segredo estiver
+vazio, com menos de 32 caracteres ou for um valor de exemplo. Nunca versione `.env`.
 
 Inicie a API:
 
