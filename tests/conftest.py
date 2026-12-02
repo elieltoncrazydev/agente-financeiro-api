@@ -36,6 +36,7 @@ def api_client(tmp_path, monkeypatch):
         api_key=TEST_API_KEY,
         webhook_secret=TEST_WEBHOOK_SECRET,
         whatsapp_webhook_secret="",
+        allow_user_header_with_shared_key=True,
     )
     api.database = Database(tmp_path / "api.db")
     api.database.initialize(reset=True)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -64,11 +65,14 @@ def _user_id(
     )
     if not mapped and not shared_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
-    user_id = mapped or header_user_id
+    if mapped:
+        user_id = mapped
+    elif current_settings.allow_user_header_with_shared_key:
+        user_id = header_user_id
+    else:
+        user_id = current_settings.default_user_id
     if not user_id and current_settings.allow_user_header_with_shared_key:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="X-User-ID obrigatório")
-    if not user_id:
-        user_id = current_settings.default_user_id
     if len(user_id) > 120 or not user_id.strip():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="user_id inválido")
     return user_id
@@ -170,12 +174,17 @@ async def webhook(
     supplied = (x_webhook_signature or "").removeprefix("sha256=")
     if not hmac.compare_digest(expected, supplied):
         raise HTTPException(status_code=401, detail="assinatura inválida")
-    token = credentials.credentials if credentials else x_api_key
-    user_id = _user_id(token, x_user_id, settings)
     try:
         payload = await request.json()
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="JSON inválido") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="JSON deve ser um objeto")
+    user_id = payload.get("user_id")
+    if not isinstance(user_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:@+\-]{1,120}", user_id):
+        raise HTTPException(status_code=422, detail="user_id inválido")
+    token = credentials.credentials if credentials else x_api_key
+    _user_id(token, settings.default_user_id, settings)
     message = payload.get("message") or payload.get("text")
     if not isinstance(message, str) or not message.strip():
         raise HTTPException(status_code=422, detail="message obrigatório")

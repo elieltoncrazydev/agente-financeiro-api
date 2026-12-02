@@ -70,7 +70,7 @@ class Settings:
     llm_model: str = ""
     llm_timeout_seconds: float = 8.0
     max_message_length: int = 2000
-    allow_user_header_with_shared_key: bool = True
+    allow_user_header_with_shared_key: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -97,7 +97,7 @@ class Settings:
             llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "8")),
             max_message_length=int(os.getenv("MAX_MESSAGE_LENGTH", "2000")),
             allow_user_header_with_shared_key=_as_bool(
-                os.getenv("ALLOW_USER_HEADER_WITH_SHARED_KEY"), True
+                os.getenv("ALLOW_USER_HEADER_WITH_SHARED_KEY"), False
             ),
         )
 

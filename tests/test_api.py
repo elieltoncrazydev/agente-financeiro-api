@@ -52,7 +52,11 @@ def test_api_isolamento(api_client):
 
 
 def test_webhook_com_assinatura_e_idempotencia(api_client):
-    body = {"message": "gastei 12,50 mercado", "message_id": "abc-1"}
+    body = {
+        "user_id": "alice",
+        "message": "gastei 12,50 mercado",
+        "message_id": "abc-1",
+    }
     raw = json.dumps(body, separators=(",", ":")).encode()
     signature = hmac.new(
         TEST_WEBHOOK_SECRET.encode(), raw, hashlib.sha256

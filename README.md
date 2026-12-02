@@ -39,7 +39,9 @@ API_KEYS=user-a:token-forte-a,user-b:token-forte-b
 
 Tokens mapeados não aceitam troca de identidade por `X-User-ID`. O modo de
 token compartilhado existe apenas para desenvolvimento local e usa
-`X-User-ID`/`DEFAULT_USER_ID`.
+`X-User-ID`/`DEFAULT_USER_ID`, somente quando
+`ALLOW_USER_HEADER_WITH_SHARED_KEY=true`. O padrão seguro é `false`; nesse
+modo o token compartilhado sempre usa `DEFAULT_USER_ID`.
 
 ## Banco e datas
 
@@ -98,18 +100,27 @@ Todos os endpoints financeiros exigem `Authorization: Bearer <token>` ou
 - `POST /budget` e `GET /budget` — orçamento.
 - `POST /interpret` — testa o interpretador sem persistir.
 - `POST /webhooks/{provider}` — `whatsapp` ou `telegram`; requer HMAC-SHA256
-  em `X-Webhook-Signature`.
+  em `X-Webhook-Signature` sobre o corpo JSON bruto.
 
 Exemplo de assinatura:
 
+```json
+{"user_id": "5511999999999", "message": "gastei 25,90 mercado", "message_id": "wamid-123"}
+```
+
 ```python
-hashlib.sha256(body).hexdigest()
+import hashlib
+import hmac
+
+body = b'{"user_id":"5511999999999","message":"gastei 25,90 mercado","message_id":"wamid-123"}'
+hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
 ```
 
 Pré-requisito: o HMAC usa `WEBHOOK_SECRET`, `WHATSAPP_WEBHOOK_SECRET` ou
 `TELEGRAM_WEBHOOK_SECRET`, conforme o provedor. A validação também exige o
-token de API, evitando processamento anônimo. Mensagens possuem chave de
-idempotência opcional (`message_id`).
+token de API, evitando processamento anônimo. O `user_id` e o `message_id`
+precisam estar **dentro** do corpo assinado; o header `X-User-ID` é ignorado no
+webhook.
 
 ## Interpretador híbrido
 
