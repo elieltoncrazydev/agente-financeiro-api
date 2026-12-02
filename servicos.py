@@ -75,16 +75,21 @@ def processar_mensagem(
     normalized = mensagem.strip().lower()
     if pending:
         if normalized in {"sim", "s", "confirmar", "confirmado"}:
-            repositories.pending.close(pending["id"], user_id, "confirmado")
-            payload = TransactionIn.model_validate(pending["payload"])
-            saved = registrar_transacao(user_id, payload, repositories)
-            repositories.audit.register(user_id, "confirmar", pending["payload"], saved)
+            saved = repositories.pending.confirm_pending(user_id, pending["id"])
+            if saved is None:
+                return {"tipo": "ja_tratada", "reply": "Pendência já tratada."}
             return {"tipo": "confirmado", "transacao": saved}
         if normalized in {"cancelar", "cancelei", "nao", "não", "n"}:
             repositories.pending.close(pending["id"], user_id, "cancelado")
             repositories.audit.register(user_id, "cancelar", pending["payload"])
             return {"tipo": "cancelado"}
-        return {"tipo": "pendente", "reply": "Responda com Sim ou Cancelar."}
+        payload = pending["payload"]
+        valor = Decimal(str(payload["valor"]))
+        reply = (
+            f"Confirmar {payload['tipo']} de R$ {valor:.2f} em "
+            f"{payload['categoria']}? Sim/Cancelar"
+        )
+        return {"tipo": "pendente", "reply": reply}
 
     payload = interpretar(mensagem, interpreter)
     if payload is None:

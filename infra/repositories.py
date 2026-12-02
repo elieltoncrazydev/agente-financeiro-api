@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
+from config import get_settings
 from infra.database import Database, iso_now
 
 
@@ -216,10 +218,15 @@ class PendingRepository(Protocol):
 
     def close(self, pending_id: int, user_id: str, status: str) -> None: ...
 
+    def confirm_pending(self, user_id: str, pending_id: int) -> dict[str, Any] | None: ...
+
 
 class SQLitePendingRepository:
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, ttl_minutes: int | None = None) -> None:
         self.database = database
+        self.ttl_minutes = (
+            ttl_minutes if ttl_minutes is not None else get_settings().pending_ttl_minutes
+        )
 
     def create(self, user_id: str, payload: dict[str, Any]) -> int:
         self.database.ensure_user(user_id)
@@ -238,6 +245,32 @@ class SQLitePendingRepository:
 
     def get_open(self, user_id: str) -> dict[str, Any] | None:
         with self.database.connection() as connection:
+            threshold = (
+                datetime.now() - timedelta(minutes=self.ttl_minutes)
+            ).strftime("%Y-%m-%d %H:%M:%S")
+            expired = connection.execute(
+                """
+                SELECT id, payload FROM pending_transactions
+                WHERE user_id=? AND status='pendente' AND criado_em < ?
+                """,
+                (user_id, threshold),
+            ).fetchall()
+            for expired_row in expired:
+                connection.execute(
+                    """
+                    UPDATE pending_transactions
+                    SET status='cancelado', atualizado_em=?
+                    WHERE id=? AND user_id=? AND status='pendente'
+                    """,
+                    (iso_now(), expired_row["id"], user_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO audit_logs(user_id, acao, antes, depois, criado_em)
+                    VALUES(?, 'expirar', ?, NULL, ?)
+                    """,
+                    (user_id, expired_row["payload"], iso_now()),
+                )
             row = connection.execute(
                 """
                 SELECT id, payload FROM pending_transactions
@@ -249,6 +282,64 @@ class SQLitePendingRepository:
         if not row:
             return None
         return {"id": int(row["id"]), "payload": json.loads(row["payload"])}
+
+    def confirm_pending(self, user_id: str, pending_id: int) -> dict[str, Any] | None:
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT id, user_id, payload FROM pending_transactions
+                WHERE id=? AND user_id=? AND status='pendente'
+                """,
+                (pending_id, user_id),
+            ).fetchone()
+            if not row:
+                return None
+            payload = json.loads(row["payload"])
+            updated = connection.execute(
+                """
+                UPDATE pending_transactions SET status='confirmado', atualizado_em=?
+                WHERE id=? AND user_id=? AND status='pendente'
+                """,
+                (iso_now(), pending_id, user_id),
+            )
+            if updated.rowcount == 0:
+                return None
+            now = iso_now()
+            cursor = connection.execute(
+                """
+                INSERT INTO transactions(
+                    user_id, tipo, valor_centavos, categoria, conta, data,
+                    origem, descricao, criado_em
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    payload["tipo"],
+                    to_cents(payload["valor"]),
+                    payload["categoria"],
+                    payload["conta"],
+                    payload["data"],
+                    payload["origem"],
+                    payload.get("descricao"),
+                    now,
+                ),
+            )
+            transaction_id = int(cursor.lastrowid)
+            saved = {**payload, "id": transaction_id, "user_id": user_id}
+            connection.execute(
+                """
+                INSERT INTO audit_logs(user_id, acao, antes, depois, criado_em)
+                VALUES(?, 'confirmar', ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    json.dumps(payload, ensure_ascii=False, default=str),
+                    json.dumps(saved, ensure_ascii=False, default=str),
+                    now,
+                ),
+            )
+            return saved
 
     def close(self, pending_id: int, user_id: str, status: str) -> None:
         if status not in {"confirmado", "cancelado"}:
