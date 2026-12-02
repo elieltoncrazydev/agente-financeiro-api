@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 from config import get_settings
+import tempo
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -80,7 +81,7 @@ MIGRATIONS: dict[int, str] = {1: SCHEMA_SQL}
 
 
 def iso_now() -> str:
-    return datetime.now().replace(microsecond=0).isoformat(sep=" ")
+    return tempo.iso_local()
 
 
 class Database:
@@ -132,7 +133,7 @@ class Database:
                 )
             pending_versions = [version for version in MIGRATIONS if version > current]
             if pending_versions and self.path.exists() and has_transactions:
-                timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+                timestamp = tempo.agora().strftime("%Y%m%d%H%M%S")
                 shutil.copy2(self.path, self.path.with_name(f"{self.path.name}.bak-{timestamp}"))
             for version in sorted(pending_versions):
                 connection.executescript(MIGRATIONS[version])

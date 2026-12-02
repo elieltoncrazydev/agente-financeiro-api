@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+import tempo
 
 
 class TransactionIn(BaseModel):
@@ -64,7 +65,7 @@ def cents(value: Decimal) -> int:
 
 
 def transaction_data(item: TransactionIn) -> dict[str, object]:
-    moment = (item.data or datetime.now()).replace(microsecond=0)
+    moment = (item.data or tempo.agora()).replace(microsecond=0)
     return {
         "tipo": item.tipo,
         "valor": item.valor,

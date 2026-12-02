@@ -25,6 +25,7 @@ from servicos import (
     registrar_transacao,
 )
 from validacoes import BudgetIn, MessageIn, TransactionIn
+import tempo
 
 settings = get_settings()
 settings.validate_secrets()  # recusa iniciar com segredo fraco
@@ -129,7 +130,7 @@ def get_summary(
     data_inicio: date | None = None,
     data_fim: date | None = None,
 ):
-    start = data_inicio or date.today()
+    start = data_inicio or tempo.hoje()
     end = data_fim or start
     return _json_value(resumo_periodo(user_id, repositories, start, end))
 

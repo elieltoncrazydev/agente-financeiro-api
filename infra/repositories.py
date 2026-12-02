@@ -9,6 +9,7 @@ from typing import Any, Protocol
 
 from config import get_settings
 from infra.database import Database, iso_now
+import tempo
 
 
 def to_cents(value: Decimal | str | float | int) -> int:
@@ -246,7 +247,7 @@ class SQLitePendingRepository:
     def get_open(self, user_id: str) -> dict[str, Any] | None:
         with self.database.connection() as connection:
             threshold = (
-                datetime.now() - timedelta(minutes=self.ttl_minutes)
+                tempo.agora().replace(tzinfo=None) - timedelta(minutes=self.ttl_minutes)
             ).strftime("%Y-%m-%d %H:%M:%S")
             expired = connection.execute(
                 """

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from infra.database import Database, iso_now
 from infra.repositories import Repositories
+import tempo
 
 
 def get_database(path: str | Path | None = None) -> Database:
@@ -25,7 +26,7 @@ def init_db(reset: bool = False, path: str | Path | None = None) -> Database:
 
 def day_range(value: date | datetime | str | None = None) -> tuple[str, str]:
     if value is None:
-        target = date.today()
+        target = tempo.hoje()
     elif isinstance(value, datetime):
         target = value.date()
     elif isinstance(value, date):

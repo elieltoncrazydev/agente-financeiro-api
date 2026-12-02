@@ -71,6 +71,7 @@ class Settings:
     llm_timeout_seconds: float = 8.0
     max_message_length: int = 2000
     pending_ttl_minutes: int = 10
+    timezone: str = "America/Sao_Paulo"
     allow_user_header_with_shared_key: bool = False
 
     @classmethod
@@ -98,6 +99,7 @@ class Settings:
             llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "8")),
             max_message_length=int(os.getenv("MAX_MESSAGE_LENGTH", "2000")),
             pending_ttl_minutes=int(os.getenv("PENDING_TTL_MINUTES", "10")),
+            timezone=os.getenv("TIMEZONE", "America/Sao_Paulo").strip(),
             allow_user_header_with_shared_key=_as_bool(
                 os.getenv("ALLOW_USER_HEADER_WITH_SHARED_KEY"), False
             ),

@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Callable, Protocol
 
 from normalizacao import normalizar_mensagem
+import tempo
 
 
 class Interpretador(Protocol):
@@ -129,7 +130,7 @@ class InterpretadorLocal:
             "valor": str(value),
             "categoria": categoria,
             "conta": _conta(str(normalized)),
-            "data": datetime.now().replace(microsecond=0).strftime("%Y-%m-%d %H:%M:%S"),
+            "data": tempo.agora().replace(microsecond=0, tzinfo=None).strftime("%Y-%m-%d %H:%M:%S"),
             "origem": "interpretador_local",
         }
 
