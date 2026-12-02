@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import re
 import json
+import unicodedata
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Callable, Protocol
 
 from normalizacao import normalizar_mensagem
@@ -31,33 +33,102 @@ class FallbackJsonEstrito:
         return payload
 
 
+def parse_valor_br(texto: str) -> Decimal | None:
+    if not isinstance(texto, str):
+        return None
+    raw = re.sub(r"\s+", " ", texto.strip().lower())
+    raw = re.sub(r"r\$\s*", "", raw).replace("reais", "").strip()
+    if raw.startswith("-") or not re.fullmatch(r"\+?\d[\d.,]*", raw):
+        return None
+    raw = raw.lstrip("+")
+    try:
+        if "." in raw and "," in raw:
+            decimal_sep = "." if raw.rfind(".") > raw.rfind(",") else ","
+            thousands_sep = "," if decimal_sep == "." else "."
+            integer, decimal = raw.rsplit(decimal_sep, 1)
+            if not 1 <= len(decimal) <= 2:
+                return None
+            raw = integer.replace(thousands_sep, "") + "." + decimal
+        elif "," in raw:
+            if raw.count(",") != 1:
+                return None
+            integer, decimal = raw.split(",")
+            if not 1 <= len(decimal) <= 2:
+                return None
+            raw = integer + "." + decimal
+        elif "." in raw:
+            if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+                raw = raw.replace(".", "")
+            elif not re.fullmatch(r"\d+\.\d{1,2}", raw):
+                return None
+        value = Decimal(raw)
+    except (InvalidOperation, ValueError):
+        return None
+    return value if value.is_finite() and value > 0 else None
+
+
+def _plain(texto: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c)
+    ).lower()
+
+
+CATEGORIAS = {
+    "supermercado": "mercado", "mercado": "mercado", "padaria": "padaria",
+    "restaurante": "restaurante", "ifood": "ifood", "uber": "uber",
+    "gasolina": "gasolina", "aluguel": "aluguel", "luz": "luz",
+    "internet": "internet", "farmacia": "farmacia", "salario": "salario",
+    "fatura": "fatura",
+}
+CONTAS = ("mercado pago", "nubank", "itau", "renner", "riachuelo", "inter", "bradesco", "santander", "caixa", "c6")
+STOPWORDS = {"no", "na", "em", "de", "do", "da", "um", "uma", "para", "pra", "com", "reais", "r$", "o", "a"}
+
+
+def _categoria(texto: str, depois: str) -> str:
+    plain = _plain(texto)
+    for keyword, category in CATEGORIAS.items():
+        if re.search(rf"\b{re.escape(keyword)}\b", plain):
+            return category
+    for word in re.findall(r"[A-Za-zÀ-ÿ]+", depois):
+        if _plain(word) not in STOPWORDS:
+            return _plain(word)[:80]
+    return "geral"
+
+
+def _conta(texto: str) -> str:
+    plain = _plain(texto)
+    for account in CONTAS:
+        if re.search(rf"\b{re.escape(account)}\b", plain):
+            return account
+    return "principal"
+
+
 class InterpretadorLocal:
     def interpretar(self, texto: str) -> dict | None:
         normalized = normalizar_mensagem(texto)["texto_normalizado"]
-        match = re.search(
-            r"\b(recebi|gastei|paguei)\b\s+(?:r\$\s*)?"
-            r"([0-9]+(?:[,.][0-9]{1,2})?)",
-            str(normalized),
-        )
-        if not match:
+        action = re.search(r"\b(recebi|gastei|paguei)\b", str(normalized))
+        if not action:
             return None
-        action, value = match.groups()
+        rest = str(normalized)[action.end() :]
+        candidates = list(re.finditer(r"[+-]?\d+(?:[.,]\d+)*", rest))
+        if len(candidates) != 1:
+            return None
+        value = parse_valor_br(candidates[0].group(0))
+        if value is None:
+            return None
         tipo = (
             "receita"
-            if action == "recebi"
+            if action.group(1) == "recebi"
             else "pagamento_fatura"
             if "fatura" in str(normalized)
             else "despesa"
         )
-        words = str(normalized).split()
-        categoria = "fatura" if tipo == "pagamento_fatura" else (
-            words[2] if len(words) > 2 else "geral"
-        )
+        categoria = _categoria(str(normalized), rest[candidates[0].end() :])
         return {
             "tipo": tipo,
-            "valor": value.replace(",", "."),
-            "categoria": categoria[:80],
-            "conta": "principal",
+            "valor": str(value),
+            "categoria": categoria,
+            "conta": _conta(str(normalized)),
             "data": datetime.now().replace(microsecond=0).strftime("%Y-%m-%d %H:%M:%S"),
             "origem": "interpretador_local",
         }
