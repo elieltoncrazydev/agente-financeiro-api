@@ -10,20 +10,21 @@ e comandos em linguagem natural.
 ```text
 api.py                  Entrada FastAPI, autenticação e webhooks
 servicos.py             Casos de uso e confirmação de lançamentos
-regras.py               Regras locais (compatibilidade)
 interpretador.py        Interface local + fallback JSON estrito opcional
 validacoes.py           Modelos Pydantic v2 e validação monetária
 banco.py                Fachada de banco e utilidades de data
 config.py               Configuração via .env
 infra/database.py       Conexões SQLite com context manager e schema
 infra/repositories.py   Repository Pattern (transações, orçamento, etc.)
+tempo.py                Relógio com fuso configurável
+legado/                 Código antigo preservado como referência
 tests/                  Testes de domínio, segurança e API
 ```
 
 O domínio depende de contratos de repositório, não de SQLite. Para migrar para
 PostgreSQL basta implementar os mesmos protocolos de `infra/repositories.py` e
-injetar uma nova implementação em `Repositories`; `regras.py` e `servicos.py`
-permanecem inalterados.
+injetar uma nova implementação em `Repositories`; `servicos.py` permanece
+independente da infraestrutura.
 
 ### Multi-tenant
 
@@ -68,7 +69,7 @@ python -m venv .venv
 # Linux/macOS
 source .venv/bin/activate
 
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 copy .env.example .env   # Windows
 # cp .env.example .env   # Linux/macOS
 ```
@@ -160,8 +161,8 @@ python -m pytest -q
 ```
 
 A suíte cobre isolamento entre usuários, cálculos financeiros, valores e
-entradas inválidas, autenticação, endpoints da API, webhook assinado e
-idempotência.
+entradas inválidas, autenticação, endpoints da API, webhook assinado,
+idempotência, migrações, fuso horário e robustez do webhook.
 
 ## Segurança e produção
 
