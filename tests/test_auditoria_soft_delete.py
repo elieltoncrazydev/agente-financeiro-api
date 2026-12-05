@@ -1,8 +1,8 @@
 from datetime import datetime
 from decimal import Decimal
 
-from infra.database import Database, SCHEMA_VERSION
-from servicos import registrar_transacao, saldo, listar_transacoes, resumo_periodo
+from infra.database import SCHEMA_VERSION
+from servicos import listar_transacoes, registrar_transacao, resumo_periodo, saldo
 from validacoes import TransactionIn
 
 
@@ -61,9 +61,9 @@ def test_idor_e_404_para_listar_editar_apagar(api_client):
 
 
 def test_patch_extra_forbid_e_auditoria_antes_depois(api_client):
-    import api
-
     from segredos_teste import TEST_API_KEY
+
+    import api
     headers = {"Authorization": "Bearer " + TEST_API_KEY, "X-User-ID": "alice"}
     created = api_client.post(
         "/transactions",

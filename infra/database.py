@@ -4,12 +4,11 @@ import os
 import shutil
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
 from pathlib import Path
 from typing import Iterator
 
-from config import get_settings
 import tempo
+from config import get_settings
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from infra.database import Database, SCHEMA_VERSION
+from infra.database import SCHEMA_VERSION, Database
 
 
 def _create_database(path: Path, version: int | None = SCHEMA_VERSION) -> None:

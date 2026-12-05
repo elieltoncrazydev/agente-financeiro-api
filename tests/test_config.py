@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from segredos_teste import TEST_API_KEY, TEST_WEBHOOK_SECRET
 
 from config import ConfigError, Settings
-from segredos_teste import TEST_API_KEY, TEST_WEBHOOK_SECRET
 
 RAIZ = Path(__file__).resolve().parent.parent
 

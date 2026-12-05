@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import re
 import json
+import re
 import unicodedata
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Protocol
 
-from normalizacao import normalizar_mensagem
 import tempo
+from normalizacao import normalizar_mensagem
 
 
 class Interpretador(Protocol):
@@ -81,8 +80,14 @@ CATEGORIAS = {
     "internet": "internet", "farmacia": "farmacia", "salario": "salario",
     "fatura": "fatura",
 }
-CONTAS = ("mercado pago", "nubank", "itau", "renner", "riachuelo", "inter", "bradesco", "santander", "caixa", "c6")
-STOPWORDS = {"no", "na", "em", "de", "do", "da", "um", "uma", "para", "pra", "com", "reais", "r$", "o", "a"}
+CONTAS = (
+    "mercado pago", "nubank", "itau", "renner", "riachuelo", "inter",
+    "bradesco", "santander", "caixa", "c6",
+)
+STOPWORDS = {
+    "no", "na", "em", "de", "do", "da", "um", "uma", "para", "pra",
+    "com", "reais", "r$", "o", "a",
+}
 
 
 def _categoria(texto: str, depois: str) -> str:

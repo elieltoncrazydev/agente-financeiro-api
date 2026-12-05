@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import pytest
 from dataclasses import replace
-from fastapi.testclient import TestClient
 
-from banco import get_repositories
-from infra.database import Database
+import pytest
+from fastapi.testclient import TestClient
 from segredos_teste import TEST_API_KEY, TEST_WEBHOOK_SECRET
+
+from infra.database import Database
 
 
 @pytest.fixture

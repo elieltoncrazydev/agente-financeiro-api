@@ -12,11 +12,11 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from banco import day_range
+import tempo
 from config import Settings, get_settings
 from infra.database import Database
 from infra.repositories import Repositories
@@ -24,13 +24,12 @@ from servicos import (
     listar_transacoes,
     obter_orcamento,
     processar_webhook,
-    resumo_periodo,
-    salvar_orcamento,
-    saldo,
     registrar_transacao,
+    resumo_periodo,
+    saldo,
+    salvar_orcamento,
 )
 from validacoes import BudgetIn, MessageIn, TransactionIn, TransactionPatch, transaction_data
-import tempo
 
 settings = get_settings()
 settings.validate_secrets()  # recusa iniciar com segredo fraco

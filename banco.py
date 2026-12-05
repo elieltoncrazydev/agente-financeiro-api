@@ -3,9 +3,9 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
+import tempo
 from infra.database import Database, iso_now
 from infra.repositories import Repositories
-import tempo
 
 
 def get_database(path: str | Path | None = None) -> Database:

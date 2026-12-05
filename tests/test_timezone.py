@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-import tempo
 from segredos_teste import TEST_API_KEY
+
+import tempo
 
 
 def test_agora_tem_offset_de_brasilia():

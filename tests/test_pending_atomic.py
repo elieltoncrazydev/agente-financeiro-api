@@ -3,7 +3,6 @@ from decimal import Decimal
 
 import pytest
 
-from infra.repositories import SQLitePendingRepository
 from servicos import processar_mensagem
 from validacoes import TransactionIn, transaction_data
 

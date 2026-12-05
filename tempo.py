@@ -4,7 +4,6 @@ import os
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-
 TIMEZONE = os.getenv("TIMEZONE", "America/Sao_Paulo")
 
 

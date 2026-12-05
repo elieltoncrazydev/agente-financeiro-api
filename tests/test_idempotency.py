@@ -3,10 +3,10 @@ import hmac
 import json
 
 import pytest
+from segredos_teste import TEST_API_KEY, TEST_WEBHOOK_SECRET
 
 import servicos
 from infra.repositories import hash_message
-from segredos_teste import TEST_API_KEY, TEST_WEBHOOK_SECRET
 
 
 def _post_webhook(api_client, body):

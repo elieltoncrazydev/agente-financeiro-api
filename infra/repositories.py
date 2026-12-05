@@ -3,13 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
+import tempo
 from config import get_settings
 from infra.database import Database, iso_now
-import tempo
 
 
 def to_cents(value: Decimal | str | float | int) -> int:
@@ -43,7 +43,9 @@ class TransactionRepository(Protocol):
 
     def get(self, user_id: str, transaction_id: int) -> dict[str, Any] | None: ...
 
-    def update(self, user_id: str, transaction_id: int, data: dict[str, Any]) -> dict[str, Any] | None: ...
+    def update(
+        self, user_id: str, transaction_id: int, data: dict[str, Any]
+    ) -> dict[str, Any] | None: ...
 
     def delete(self, user_id: str, transaction_id: int) -> dict[str, Any] | None: ...
 
@@ -97,15 +99,16 @@ class SQLiteTransactionRepository:
         if categoria:
             clauses.append("categoria = ?")
             params.append(categoria)
+        query = f"""
+            SELECT * FROM transactions
+            WHERE {' AND '.join(clauses)}
+            ORDER BY data DESC, id DESC
+            LIMIT ? OFFSET ?
+            """  # nosec B608 - cláusulas fixas; valores são parametrizados.
         params.extend([max(1, min(limit, 200)), max(0, offset)])
         with self.database.connection() as connection:
             rows = connection.execute(
-                f"""
-                SELECT * FROM transactions
-                WHERE {' AND '.join(clauses)}
-                ORDER BY data DESC, id DESC
-                LIMIT ? OFFSET ?
-                """,
+                query,
                 params,
             ).fetchall()
         return [self._to_dict(row) for row in rows]
@@ -178,7 +181,9 @@ class SQLiteTransactionRepository:
             ).fetchone()
         return self._to_dict(row) if row else None
 
-    def update(self, user_id: str, transaction_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
+    def update(
+        self, user_id: str, transaction_id: int, data: dict[str, Any]
+    ) -> dict[str, Any] | None:
         before = self.get(user_id, transaction_id)
         if before is None:
             return None
