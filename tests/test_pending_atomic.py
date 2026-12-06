@@ -75,5 +75,5 @@ def test_mensagem_durante_pendencia_repete_resumo(repositories):
     processar_mensagem("alice", "gastei 12,50 mercado", repositories)
     response = processar_mensagem("alice", "qualquer coisa", repositories)
     assert response["tipo"] == "pendente"
-    assert "12.50" in response["reply"]
+    assert "12,50" in response["reply"]
     assert "mercado" in response["reply"]

@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from banco import day_range
+from formatacao import formatar_reais
 from infra.repositories import Repositories, hash_message
 from interpretador import InterpretadorHibrido, interpretar
 from validacoes import TransactionIn, transaction_data
@@ -88,7 +89,7 @@ def processar_mensagem(
         payload = pending["payload"]
         valor = Decimal(str(payload["valor"]))
         reply = (
-            f"Confirmar {payload['tipo']} de R$ {valor:.2f} em "
+            f"Confirmar {payload['tipo']} de {formatar_reais(valor)} em "
             f"{payload['categoria']}? Sim/Cancelar"
         )
         return {"tipo": "pendente", "reply": reply}
@@ -104,7 +105,7 @@ def processar_mensagem(
         "tipo": "lancamento",
         "pendencia_id": pending_id,
         "payload": data,
-        "reply": f"Confirmar {data['tipo']} de R$ {validated.valor:.2f}? (Sim/Cancelar)",
+        "reply": f"Confirmar {data['tipo']} de {formatar_reais(validated.valor)}? (Sim/Cancelar)",
     }
 
 
