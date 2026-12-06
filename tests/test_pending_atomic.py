@@ -1,9 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 
 from servicos import processar_mensagem
+from tempo import agora
 from validacoes import TransactionIn, transaction_data
 
 
@@ -46,7 +47,7 @@ def test_falha_no_insert_mantem_pendente(repositories, monkeypatch):
 
 def test_pendente_expirada_e_cancelada_com_auditoria(repositories):
     pending_id = repositories.pending.create("alice", _payload())
-    old = (datetime.now() - timedelta(minutes=11)).strftime("%Y-%m-%d %H:%M:%S")
+    old = (agora() - timedelta(minutes=11)).strftime("%Y-%m-%d %H:%M:%S")
     with repositories.database.connection() as connection:
         connection.execute(
             "UPDATE pending_transactions SET criado_em=? WHERE id=?",
